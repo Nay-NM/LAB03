@@ -1,77 +1,116 @@
 package cr.ac.una.lab03.presentation.expense.detail
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.runtime.Composable
-import cr.ac.una.lab03.core.di.AppContainer
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseDetailScreen(
-    container: AppContainer,
     id: Long,
     onBack: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: (Long) -> Unit,
+    viewModel: ExpenseDetailViewModel = hiltViewModel()
 ) {
 
-    val viewModel = remember(id) {
-        ExpenseDetailViewModel(id, container.observeExpenseById)
-    }
-
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Detalle gasto") },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Atrás") }
+                    TextButton(onClick = onBack) {
+                        Text("Atrás")
+                    }
                 },
                 actions = {
-                    TextButton(onClick = onEdit) { Text("Editar") }
+                    state.expense?.let { expense ->
+                        TextButton(onClick = { onEdit(expense.id) }) {
+                            Text("Editar")
+                        }
+                    }
                 }
             )
         }
     ) { pad ->
 
-        val expense = state.expense
-        //val expense: Expense? = state.expense
+        when {
+            state.isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .padding(pad)
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
 
-        Column(
-            Modifier
-                .padding(pad)
-                .fillMaxSize()
-                .padding(16.dp)
-        ) {
+            state.error != null -> {
+                Box(
+                    modifier = Modifier
+                        .padding(pad)
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = state.error ?: "",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
 
-            if (expense == null) {
+            state.expense == null -> {
+                Box(
+                    modifier = Modifier
+                        .padding(pad)
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("El gasto no existe")
+                }
+            }
 
-                Text("El gasto no existe.")
+            else -> {
+                val expense = state.expense
 
-            } else {
-                Text(expense.title, style = MaterialTheme.typography.headlineSmall)
+                Column(
+                    modifier = Modifier
+                        .padding(pad)
+                        .fillMaxSize()
+                        .padding(16.dp)
+                ) {
 
-                Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = expense?.title ?: "",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
 
-                Text("Monto: $${expense.amount}")
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                Text("Categoría: ${expense.category}")
-
-                Text("Fecha: ${expense.date}")
+                    Text("Monto: $${expense?.amount}")
+                    Text("Categoría: ${expense?.category}")
+                    Text("Fecha: ${expense?.date}")
+                }
             }
         }
     }

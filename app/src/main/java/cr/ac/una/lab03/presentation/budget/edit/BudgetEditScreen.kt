@@ -15,25 +15,18 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import cr.ac.una.lab03.core.di.AppContainer
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BudgetEditScreen(
-    container: AppContainer,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    viewModel: BudgetEditViewModel = hiltViewModel()
 ) {
-
-    val viewModel = remember {
-
-        BudgetEditViewModel(
-            observeBudget = container.observeBudget,
-            saveBudget = container.saveBudget
-        )
-    }
 
     val state by viewModel.uiState.collectAsState()
 
@@ -50,21 +43,38 @@ fun BudgetEditScreen(
                 .padding(16.dp)
         ) {
 
-            OutlinedTextField(
-                value = state.amount,
-                onValueChange = viewModel::onAmountChange,
-                label = { Text("Presupuesto mensual") },
-                modifier = Modifier.fillMaxWidth()
-            )
+            when {
+                state.isLoading -> {
+                    CircularProgressIndicator()
+                }
 
-            Spacer(Modifier.height(16.dp))
+                state.error != null -> {
+                    Text(state.error!!, color = MaterialTheme.colorScheme.error)
+                }
 
-            Button(
-                onClick = { viewModel.save(onDone) },
-                enabled = state.canSave,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Guardar presupuesto")
+                else -> {
+
+                    OutlinedTextField(
+                        value = state.amount,
+                        onValueChange = viewModel::onAmountChange,
+                        label = { Text("Presupuesto mensual") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Button(
+                        onClick = { viewModel.save(onDone) },
+                        enabled = state.canSave,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (state.isSaving) {
+                            CircularProgressIndicator()
+                        } else {
+                            Text("Guardar presupuesto")
+                        }
+                    }
+                }
             }
         }
     }

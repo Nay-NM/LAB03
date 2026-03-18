@@ -1,90 +1,119 @@
 package cr.ac.una.lab03.presentation.expense.edit
 
+import androidx.lifecycle.SavedStateHandle
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cr.ac.una.lab03.domain.usecase.expense.GetExpenseByIdUseCase
 import cr.ac.una.lab03.domain.usecase.expense.AddExpenseUseCase
-import cr.ac.una.lab03.domain.usecase.expense.ObserveExpenseByIdUseCase
 import cr.ac.una.lab03.domain.usecase.expense.UpdateExpenseUseCase
-import cr.ac.una.lab03.domain.model.Expense
-import cr.ac.una.lab03.domain.usecase.expense.ObserveAllExpensesUseCase
-import cr.ac.una.lab03.domain.usecase.budget.ObserveBudgetUseCase
-import cr.ac.una.lab03.domain.usecase.expense.DeleteExpenseUseCase
 
 data class ExpenseEditUiState(
+    val isLoading: Boolean = false,
+    val isSaving: Boolean = false,
     val isEdit: Boolean = false,
     val title: String = "",
     val amount: String = "",
     val category: String = "",
     val date: String = "",
-    val canSave: Boolean = false
+    val canSave: Boolean = false,
+    val error: String? = null
 )
 
-class ExpenseEditViewModel(
-    private val id: Long?,
-    private val observeById: ObserveExpenseByIdUseCase,
+@HiltViewModel
+class ExpenseEditViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
+    private val getById: GetExpenseByIdUseCase,
     private val add: AddExpenseUseCase,
     private val update: UpdateExpenseUseCase
 ) : ViewModel() {
-
+    private val id: Long? = savedStateHandle.get<Long>("id")?.takeIf { it > 0 }
     private val title = MutableStateFlow("")
     private val amount = MutableStateFlow("")
     private val category = MutableStateFlow("")
     private val date = MutableStateFlow("")
-    private val loaded = MutableStateFlow(false)
+    private val isLoading = MutableStateFlow(id != null)
+    private val isSaving = MutableStateFlow(false)
+    private val error = MutableStateFlow<String?>(null)
+    data class ExpenseForm(
+        val title: String,
+        val amount: String,
+        val category: String,
+        val date: String
+    )
+
+    private val formData =
+        combine(title, amount, category, date) { t, a, c, d ->
+            ExpenseForm(t, a, c, d)
+        }
 
     val uiState: StateFlow<ExpenseEditUiState> =
-        combine(title, amount, category, date, loaded) { t, a, c, d, isLoaded ->
+        combine(formData, isLoading, isSaving, error) { form, loading, saving, err ->
+
+            val (t, a, c, d) = form
 
             val isEdit = id != null
+            val validAmount = a.toDoubleOrNull() != null
+
             val canSave =
                 t.isNotBlank() &&
                         a.isNotBlank() &&
+                        validAmount &&
                         c.isNotBlank() &&
-                        d.isNotBlank()
+                        d.isNotBlank() &&
+                        !loading &&
+                        !saving
 
             ExpenseEditUiState(
+                isLoading = loading,
+                isSaving = saving,
                 isEdit = isEdit,
                 title = t,
                 amount = a,
                 category = c,
                 date = d,
-                canSave = canSave && (isEdit.not() || isLoaded)
+                canSave = canSave,
+                error = err
             )
-
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
-            ExpenseEditUiState()
+            ExpenseEditUiState(isLoading = id != null, isEdit = id != null)
         )
 
     init {
+        if (id != null) loadExpense()
+    }
 
-        if (id != null) {
+    private fun loadExpense() {
+        viewModelScope.launch {
+            isLoading.value = true
+            error.value = null
 
-            viewModelScope.launch {
+            try {
+                val expense = getById(id!!)
 
-                observeById(id).collect { expense ->
-
-                    if (expense != null && !loaded.value) {
-
-                        title.value = expense.title
-                        amount.value = expense.amount.toString()
-                        category.value = expense.category
-                        date.value = expense.date
-                        loaded.value = true
-                    }
+                if (expense != null) {
+                    title.value = expense.title
+                    amount.value = expense.amount.toString()
+                    category.value = expense.category
+                    date.value = expense.date
+                } else {
+                    error.value = "Gasto no encontrado"
                 }
+
+            } catch (e: Exception) {
+                error.value = e.message
+            } finally {
+                isLoading.value = false
             }
-
-        } else {
-
-            loaded.value = true
         }
     }
 
@@ -94,61 +123,29 @@ class ExpenseEditViewModel(
     fun onDateChange(v: String) { date.value = v }
 
     fun save(onDone: () -> Unit) {
-
         viewModelScope.launch {
 
-            val t = title.value
-            val a = amount.value.toDoubleOrNull() ?: 0.0
-            val c = category.value
-            val d = date.value
+            val current = uiState.value
+            if (!current.canSave) return@launch
 
-            if (id == null)
-                add(t, a, c, d)
-            else
-                update(id, t, a, c, d)
+            isSaving.value = true
+            error.value = null
 
-            onDone()
+            try {
+                val a = amount.value.toDouble()
+
+                if (id == null)
+                    add(title.value, a, category.value, date.value)
+                else
+                    update(id, title.value, a, category.value, date.value)
+
+                onDone()
+
+            } catch (e: Exception) {
+                error.value = e.message
+            } finally {
+                isSaving.value = false
+            }
         }
-    }
-}
-
-data class ExpenseListUiState(
-    val items: List<Expense> = emptyList(),
-    val budget: Double = 0.0,
-    val spent: Double = 0.0,
-    val remaining: Double = 0.0
-)
-
-class ExpenseListViewModel(
-    observeExpenses: ObserveAllExpensesUseCase,
-    observeBudget: ObserveBudgetUseCase,
-    private val deleteExpense: DeleteExpenseUseCase
-) : ViewModel() {
-
-    private val expenses = observeExpenses()
-    private val budget = observeBudget()
-
-    val uiState: StateFlow<ExpenseListUiState> =
-        combine(expenses, budget) { list, bud ->
-
-            val totalSpent = list.sumOf { it.amount }
-            val monthly = bud?.monthlyBudget ?: 0.0
-            val remaining = monthly - totalSpent
-
-            ExpenseListUiState(
-                items = list,
-                budget = monthly,
-                spent = totalSpent,
-                remaining = remaining
-            )
-
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5000),
-            ExpenseListUiState()
-        )
-
-    fun delete(id: Long) {
-        viewModelScope.launch { deleteExpense(id) }
     }
 }

@@ -4,6 +4,8 @@ import cr.ac.una.lab03.domain.model.Budget
 import kotlinx.coroutines.flow.Flow
 
 interface IBudgetRepository {
-    fun observeBudget(): Flow<Budget?>
-    suspend fun saveBudget(budget: Budget)
+
+    suspend fun getBudget(): Budget?
+
+    suspend fun updateBudget(monthlyBudget: Double): Budget
 }

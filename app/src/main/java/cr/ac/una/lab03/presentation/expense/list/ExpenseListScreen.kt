@@ -20,33 +20,26 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import cr.ac.una.lab03.core.di.AppContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.Color
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseListScreen(
-    container: AppContainer,
     onAdd: () -> Unit,
     onOpen: (Long) -> Unit,
     onEdit: (Long) -> Unit,
-    onBudgetEdit: () -> Unit
+    onBudgetEdit: () -> Unit,
+    viewModel: ExpenseListViewModel = hiltViewModel()
 ) {
-
-    val viewModel = remember {
-
-        ExpenseListViewModel(
-            container.observeAllExpenses,
-            container.observeBudget,
-            container.deleteExpense
-        )
-    }
-
     val state by viewModel.uiState.collectAsState()
 
     val remainingColor =
@@ -57,14 +50,16 @@ fun ExpenseListScreen(
         }
 
     Scaffold(
-        topBar = { TopAppBar(
-            title = { Text("Presupuesto") },
-            actions = {
-                IconButton(onClick = onBudgetEdit) {
-                    Icon(Icons.Default.Settings, contentDescription = "Configurar presupuesto")
+        topBar = {
+            TopAppBar(
+                title = { Text("Presupuesto") },
+                actions = {
+                    IconButton(onClick = onBudgetEdit) {
+                        Icon(Icons.Default.Settings, contentDescription = "Configurar")
+                    }
                 }
-            }
-        ) },
+            )
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) {
                 Icon(Icons.Default.Add, contentDescription = "Agregar")
@@ -79,28 +74,50 @@ fun ExpenseListScreen(
                 .padding(16.dp)
         ) {
 
-            Text("Presupuesto: $${state.budget}")
-            Text("Gastado: $${state.spent}")
-
-            Text(
-                "Disponible: $${state.remaining}",
-                color = remainingColor
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = viewModel::onQueryChange,
+                label = { Text("Buscar") },
+                modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            when {
+                state.isLoading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
 
-                items(state.items, key = { it.id }) { expense ->
+                state.error != null -> {
+                    Text(state.error!!, color = MaterialTheme.colorScheme.error)
+                }
 
-                    ExpenseRow(
-                        expense = expense,
-                        onOpen = { onOpen(expense.id) },
-                        onEdit = { onEdit(expense.id) },
-                        onDelete = { viewModel.delete(expense.id) }
+                else -> {
+
+                    Text("Presupuesto: $${state.budget}")
+                    Text("Gastado: $${state.spent}")
+
+                    Text(
+                        "Disponible: $${state.remaining}",
+                        color = remainingColor
                     )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(state.items, key = { it.id }) { expense ->
+                            ExpenseRow(
+                                expense = expense,
+                                onOpen = { onOpen(expense.id) },
+                                onEdit = { onEdit(expense.id) },
+                                onDelete = { viewModel.delete(expense.id) }
+                            )
+                        }
+                    }
                 }
             }
         }

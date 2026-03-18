@@ -9,17 +9,16 @@ import androidx.navigation.navArgument
 import cr.ac.una.lab03.presentation.expense.list.ExpenseListScreen
 import cr.ac.una.lab03.presentation.expense.detail.ExpenseDetailScreen
 import cr.ac.una.lab03.presentation.expense.edit.ExpenseEditScreen
-import cr.ac.una.lab03.core.di.AppContainer
 import cr.ac.una.lab03.presentation.budget.edit.BudgetEditScreen
 
 @Composable
-fun AppNavGraph(container: AppContainer) {
+fun AppNavGraph() {
     val nav = rememberNavController()
 
     NavHost(navController = nav, startDestination = Routes.LIST) {
+
         composable(Routes.LIST) {
             ExpenseListScreen(
-                container = container,
                 onAdd = { nav.navigate(Routes.edit(null)) },
                 onOpen = { id -> nav.navigate(Routes.detail(id)) },
                 onEdit = { id -> nav.navigate(Routes.edit(id)) },
@@ -34,7 +33,6 @@ fun AppNavGraph(container: AppContainer) {
             val id = it.arguments?.getLong("id") ?: return@composable
 
             ExpenseDetailScreen(
-                container = container,
                 id = id,
                 onBack = { nav.popBackStack() },
                 onEdit = { nav.navigate(Routes.edit(id)) }
@@ -43,25 +41,20 @@ fun AppNavGraph(container: AppContainer) {
 
         composable(
             route = Routes.EDIT,
-            arguments = listOf(navArgument("id") {
-                type = NavType.LongType
-                defaultValue = -1L
-            })
+            arguments = listOf(
+                navArgument("id") {
+                    type = NavType.LongType
+                    defaultValue = -1L
+                }
+            )
         ) {
-
-            val raw = it.arguments?.getLong("id") ?: -1L
-            val id: Long? = raw.takeIf { it > 0 }
-
             ExpenseEditScreen(
-                container = container,
-                id = id,
                 onDone = { nav.popBackStack() }
             )
         }
-        composable(Routes.BUDGET_EDIT) {
 
+        composable(Routes.BUDGET_EDIT) {
             BudgetEditScreen(
-                container = container,
                 onDone = { nav.popBackStack() }
             )
         }
